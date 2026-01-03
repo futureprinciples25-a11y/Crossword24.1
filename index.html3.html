@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crossword by Chavadon</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f8fafc; --text: #1e293b; --card: #ffffff;
+            --primary: #3b82f6; --danger: #ef4444; --success: #10b981; --warning: #f59e0b;
+        }
+        .dark {
+            --bg: #0f172a; --text: #f8fafc; --card: #1e293b;
+        }
+        * { box-sizing: border-box; font-family: 'Kanit', sans-serif; transition: 0.2s; }
+        body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+        .view { display: none; min-height: 100vh; flex-direction: column; padding: 20px; text-align: center; }
+        .active { display: flex !important; }
+        
+        /* --- LOBBY UI --- */
+        .lobby-header { padding: 30px 20px; background: var(--primary); color: white; border-radius: 0 0 30px 30px; margin-bottom: 20px; }
+        .quick-settings { display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; padding: 10px; background: var(--card); border-radius: 15px; }
+        
+        /* --- GAMEPLAY --- */
+        .input-area { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .main-input { width: 90%; max-width: 350px; padding: 15px; font-size: 2.2rem; border: 3px solid var(--primary); border-radius: 18px; text-align: center; text-transform: uppercase; background: var(--card); color: var(--text); outline: none; }
+        .timer { font-size: 3rem; font-weight: 700; }
+        
+        /* --- DICTIONARY MODAL --- */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-content { background: var(--bg); width: 90%; max-width: 500px; height: 80vh; border-radius: 20px; padding: 20px; overflow-y: auto; position: relative; }
+        .dict-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; margin-top: 15px; }
+        .dict-item { background: var(--card); padding: 5px; border-radius: 5px; font-size: 0.8rem; border: 1px solid rgba(0,0,0,0.1); }
+
+        /* --- BUTTONS --- */
+        .btn { padding: 15px 25px; border: none; border-radius: 15px; cursor: pointer; font-weight: bold; font-size: 1rem; width: 100%; max-width: 300px; margin: 10px auto; }
+        .btn-blue { background: var(--primary); color: white; }
+        .btn-warn { background: var(--warning); color: white; }
+        .btn-close { background: var(--danger); color: white; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="lobby" class="view active">
+        <div class="lobby-header">
+            <h1 style="margin:0">CROSSWORD</h1>
+            <p>ทดสอบความจำของคุณ เพื่อใช้คำแปลกใส่คู๋ต่อสู้ของคุณ☠️</p>
+        </div>
+
+        <div class="quick-settings">
+            <label style="cursor:pointer; font-weight:bold;">
+                <input type="checkbox" onchange="document.body.classList.toggle('dark')"> 🌙 โหมดมืด
+            </label>
+            <span style="color:var(--primary); cursor:pointer; font-weight:bold;" onclick="openDict()">📖 เปิดพจนานุกรม</span>
+        </div>
+
+        <div style="max-width:400px; margin: 0 auto; width:100%;">
+            <div style="background:var(--card); padding:20px; border-radius:15px; margin-bottom:10px; cursor:pointer;" onclick="initGame('2-letter')">📖 2 LETTERS</div>
+            <div style="background:var(--card); padding:20px; border-radius:15px; margin-bottom:10px; cursor:pointer;" onclick="initGame('3-letter')">📚 3 LETTERS</div>
+            <div style="background:var(--card); padding:20px; border-radius:15px; margin-bottom:10px; cursor:pointer;" onclick="document.getElementById('bingo-setup').style.display='flex'">🎲 BINGO GAME</div>
+        </div>
+    </div>
+
+    <div id="bingo-setup" class="modal">
+        <div class="modal-content" style="height: auto; text-align: center;">
+            <h3>⏱️ กำหนดเวลา (นาที)</h3>
+            <input type="number" id="b-min" value="5" style="font-size:2rem; width:100px; text-align:center; margin-bottom:20px;">
+            <button class="btn btn-blue" onclick="confirmBingo()">เริ่มเกม</button>
+            <p onclick="document.getElementById('bingo-setup').style.display='none'" style="cursor:pointer; color:gray;">ยกเลิก</p>
+        </div>
+    </div>
+
+    <div id="dict-modal" class="modal">
+        <div class="modal-content">
+            <h2 style="margin-top:0">📜 พจนานุกรมแยกหมวด</h2>
+            <div style="display:flex; gap:5px;">
+                <button class="btn btn-blue" style="font-size:0.8rem" onclick="loadDict('2')">2 ตัว</button>
+                <button class="btn btn-blue" style="font-size:0.8rem" onclick="loadDict('3')">3 ตัว</button>
+                <button class="btn btn-blue" style="font-size:0.8rem" onclick="loadDict('bingo')">บิงโก</button>
+            </div>
+            <div id="dict-list" class="dict-grid"></div>
+            <button class="btn btn-close" onclick="document.getElementById('dict-modal').style.display='none'">ปิดหน้าต่าง</button>
+        </div>
+    </div>
+
+    <div id="game-view" class="view">
+        <div class="timer" id="timer-display">00:00</div>
+        <div id="reveal-area" style="color:var(--warning); font-weight:bold; height:30px; font-size:1.2rem;"></div>
+        <div class="input-area">
+            <div id="bingo-hint" style="display:none; font-size:3.5rem; font-weight:900; letter-spacing:8px; color:var(--primary); margin-bottom:10px;">------</div>
+            <input type="text" id="user-input" class="main-input" placeholder="พิมพ์คำตอบ..." autocomplete="off">
+            <button class="btn btn-warn" style="width:150px; margin-top:15px;" onclick="handleSkip()">⏭️ ข้าม/เฉลย</button>
+            <div id="stack" style="display:flex; flex-wrap:wrap; gap:5px; margin-top:20px; justify-content:center;"></div>
+        </div>
+        <button class="btn btn-close" style="max-width:150px;" onclick="finishGame()">🏁 จบเกม</button>
+    </div>
+
+    <div id="summary" class="view" style="justify-content:center; align-items:center;">
+        <h1 id="assess-msg" style="color:var(--danger); font-size:2rem; margin-bottom:20px;"></h1>
+        <div style="background:var(--card); padding:20px; border-radius:20px; width:100%; max-width:350px;">
+            <p>คำที่ถูก: <b id="res-correct">0</b></p>
+            <p>เวลา: <b id="res-time">00:00</b></p>
+            <p style="color:var(--danger)">คำที่ผิด: <span id="res-wrong"></span></p>
+        </div>
+        <button class="btn btn-blue" style="margin-top:20px;" onclick="location.reload()">กลับหน้าหลัก</button>
+        <button id="skip-btn" onclick="handleSkip()">⏭️ ข้าม/เฉลย</button>
+    </div>
+
+    <script>
+        const DATA = {
+            "2": ["AA","AB","AD","AE","AG","AH","AI","AL","AM","AN","AR","AS","AT","AW","AX","AY","BA","BE","BI","BO","BY","CH","DA","DE","DI","DO","EA","ED","EE","EF","EH","EL","EM","EN","ER","ES","ET","EW","EX","FA","FE","FY","GI","GO","GU","HA","HE","HI","HM","HO","ID","IF","IN","IO","IS","IT","JA","JO","KA","KI","KO","KY","LA","LI","LO","MA","ME","MI","MM","MO","MU","MY","NA","NE","NO","NU","NY","OB","OD","OE","OF","OH","OI","OK","OM","ON","OP","OR","OS","OT","OW","OX","OY","PA","PE","PI","PO","QI","RE","SH","SI","SO","ST","TA","TE","TI","TO","UG","UH","UM","UN","UP","US","UT","WE","WO","XI","XU","YA","YE","YO","ZA","ZO","YU","OU","OO","UR","ZE"],
+            "3": ["AAH","AAL","AAS","ABA","ABB","ABS","ABY","ACE","ACH","ACK","ACT","ADD","ADO","ADS","ADZ","AFF","AFT","AGA","AGE","AGO","AGS","AHA","AHI","AHS","AIA","AID","AIL","AIM","AIN","AIR","AIS","AIT","AJI","AKA","AKE","ALA","ALB","ALE","ALL","ALP","ALS","ALT","ALU","AMA","AME","AMI","AMP","AMU","ANA","AND","ANE","ANI","ANN","ANS","ANT","ANY","APE","APO","APP","APT","ARB","ARC","ARD","ARE","ARF","ARK","ARM","ARS","ART","ARY","ASH","ASK","ASP","ASS","ATE","ATT","AUA","AUE","AUF","AUK","AVA","AVE","AVO","AWA","AWE","AWL","AWN","AXE","AYE","AYS","AZO",
+        "BAA","BAD","BAE","BAG","BAH","BAL","BAM","BAN","BAO","BAP","BAR","BAS","BAT","BAW","BAY","BED","BEE","BEG","BEL","BEN","BES","BET","BEY","BEZ","BIB","BID","BIG","BIN","BIO","BIS","BIT","BIZ","BOA","BOB","BOD","BOG","BOH","BOI","BOK","BON","BOO","BOP","BOR","BOT","BOW","BOX","BOY","BRA","BRO","BRR","BRU","BUB","BUD","BUG","BUM","BUN","BUR","BUS","BUT","BUY","BYE","BYS",
+    "CAB","CAD","CAF","CAG","CAK","CAL","CAM","CAN","CAP","CAR","CAT","CAW","CAY","CAZ","CEE","CEL","CEP","CHA","CHE","CHI","CHW","CIG","CIS","CIT","CLY","COB","COD","COE","COG","COL","CON","COO","COP","COR","COS","COT","COW","COX","COY","COZ","CRU","CRY","CUB","CUD","CUE","CUM","CUP","CUR","CUT","CUZ","CWN","CYS",
+    "DAB","DAD","DAE","DAG","DAH","DAK","DAL","DAM","DAN","DAP","DAS","DAW","DAY","DBA","DEB","DEE","DEF","DEG","DEI","DEL","DEN","DEV","DEW","DEX","DEY","DIB","DID","DIE","DIG","DIN","DIP","DIS","DIT","DIV","DOB","DOC","DOD","DOE","DOG","DOH","DOL","DOM","DON","DOO","DOP","DOR","DOS","DOT","DOW","DOX","DOY","DRY","DSO","DUB","DUD","DUE","DUG","DUH","DUI","DUM","DUN","DUO","DUP","DUX","DYE","DZO",
+    "EAD","EAT","EAU","EBB","EBS","ECH","ECO","ECU","EDH","EDS","EEK","EEL","EEN","EFF","EFS","EFT","EGG","EGO","EHS","EIK","EKE","ELD","ELF","ELK","ELL","ELM","ELS","ELT","EME","EMO","EMS","EMU","END","ENE","ENG","ENS","EON","ERA","ERE","ERF","ERG","ERK","ERN","ERR","ERS","ESS","EST","ETA","ETH","EUK","EVE","EVO","EWE","EWK","EWT","EXO","EYE",
+    "FAB","FAD","FAE","FAG","FAH","FAN","FAP","FAR","FAS","FAT","FAW","FAX","FAY","FED","FEE","FEG","FEH","FEM","FEN","FER","FES","FET","FEU","FEW","FEY","FEZ","FIB","FID","FIE","FIG","FIL","FIN","FIR","FIT","FIX","FIZ","FLU","FLY","FOB","FOE","FOG","FOH","FON","FOO","FOR","FOS","FOT","FOU","FOX","FOY","FRA","FRO","FRY","FUB","FUD","FUG","FUM","FUN","FUR",
+    "GAB","GAD","GAE","GAG","GAL","GAM","GAN","GAP","GAR","GAS","GAT","GAU","GAW","GAY","GED","GEE","GEL","GEM","GEN","GEO","GER","GET","GEY","GHI","GIB","GID","GIE","GIF","GIG","GIN","GIO","GIP","GIS","GIT","GJU","GNU","GOA","GOB","GOD","GOE","GOG","GOI","GON","GOO","GOR","GOS","GOT","GOV","GOX","GOY","GUB","GUE","GUL","GUM","GUN","GUP","GUR","GUS","GUT","GUV","GUY","GYP","GYZ",
+    "HAD","HAE","HAG","HAH","HAI","HAJ","HAM","HAN","HAO","HAP","HAS","HAT","HAW","HAY","HEH","HEM","HEN","HEP","HER","HES","HET","HEW","HEX","HEY","HIC","HID","HIE","HIM","HIN","HIP","HIS","HIT","HMM","HOA","HOB","HOC","HOD","HOE","HOG","HOH","HOI","HOM","HON","HOO","HOP","HOS","HOT","HOW","HOX","HOY","HUB","HUE","HUG","HUH","HUI","HUM","HUN","HUP","HUT","HYE","HYP",
+    "ICE","ICH","ICK","ICY","IDE","IDS","IFF","IFS","IGG","ILK","ILL","IMP","INK","INN","INS","ION","IOS","IRE","IRK","ISH","ISM","ISO","ITA","ITS","IVY","IWI",
+    "JAB","JAG","JAI","JAK","JAM","JAP","JAR","JAW","JAY","JEE","JET","JEU","JEW","JIB","JIG","JIN","JIZ","JOB","JOE","JOG","JOL","JOR","JOT","JOW","JOY","JUD","JUG","JUN","JUS","JUT",
+    "KAB","KAE","KAF","KAI","KAK","KAS","KAT","KAW","KAY","KEA","KEB","KED","KEE","KEF","KEG","KEN","KEP","KET","KEX","KEY","KHI","KID","KIF","KIN","KIP","KIR","KIS","KIT","KOA","KOB","KOI","KON","KOP","KOR","KOS","KOW","KUE","KYE","KYU",
+    "LAB","LAC","LAD","LAG","LAH","LAM","LAP","LAR","LAS","LAT","LAV","LAW","LAX","LAY","LEA","LED","LEE","LEG","LEI","LEK","LEP","LES","LET","LEU","LEV","LEW","LEX","LEY","LEZ","LIB","LID","LIE","LIG","LIN","LIP","LIS","LIT","LOB","LOD","LOG","LOO","LOP","LOR","LOS","LOT","LOU","LOW","LOX","LOY","LUD","LUG","LUM","LUR","LUV","LUX","LYE","LYM",
+    "MAA","MAC","MAD","MAE","MAG","MAK","MAL","MAM","MAN","MAP","MAR","MAS","MAT","MAW","MAX","MAY","MED","MEE","MEG","MEH","MEL","MEM","MEN","MES","MET","MEU","MEW","MHO","MIB","MIC","MID","MIG","MIL","MIM","MIR","MIS","MIX","MIZ","MMM","MOA","MOB","MOC","MOD","MOE","MOG","MOI","MOL","MOM","MON","MOO","MOP","MOR","MOS","MOT","MOU","MOW","MOY","MOZ","MUD","MUG","MUM","MUN","MUS","MUT","MUX","MYC",
+    "NAB","NAE","NAG","NAH","NAM","NAN","NAP","NAS","NAT","NAV","NAW","NAY","NEB","NED","NEE","NEF","NEG","NEK","NEP","NET","NEW","NEX","NIB","NID","NIE","NIL","NIM","NIP","NIS","NIT","NIX","NOB","NOD","NOE","NOG","NOH","NOM","NON","NOO","NOR","NOS","NOT","NOW","NOX","NOY","NUB","NUG","NUN","NUR","NUS","NUT","NYE","NYS",
+    "OAF","OAK","OAR","OAT","OBA","OBE","OBI","OBO","OBS","OCA","OCH","ODA","ODD","ODE","ODS","OES","OFF","OFT","OHM","OHO","OHS","OIK","OIL","OIS","OKA","OKE","OLD","OLE","OLM","OMS","ONE","ONO","ONS","ONY","OOF","OOH","OOM","OON","OOP","OOR","OOS","OOT","OPE","OPS","OPT","ORA","ORB","ORC","ORD","ORE","ORF","ORS","ORT","OSE","OUD","OUK","OUP","OUR","OUS","OUT","OVA","OWE","OWL","OWN","OWT","OXO","OXY","OYE","OYS",
+    "PAC","PAD","PAH","PAL","PAM","PAN","PAP","PAR","PAS","PAT","PAV","PAW","PAX","PAY","PEA","PEC","PED","PEE","PEG","PEH","PEL","PEN","PEP","PER","PES","PET","PEW","PHI","PHO","PHT","PIA","PIC","PIE","PIG","PIN","PIP","PIR","PIS","PIT","PIU","PIX","PIZ","PLU","PLY","POA","POD","POH","POI","POL","POM","POO","POP","POR","POS","POT","POW","POX","POZ","PRE","PRO","PRY","PSI","PST","PUB","PUD","PUG","PUH","PUL","PUM","PUN","PUP","PUR","PUS","PUT","PUY","PYE","PYX",
+    "QAT","QIS","QUA","QUI","QUO",
+    "RAD","RAE","RAG","RAH","RAI","RAJ","RAM","RAN","RAP","RAS","RAT","RAV","RAW","RAX","RAY","REB","REC","RED","REE","REF","REG","REH","REI","REM","REN","REO","REP","RES","RET","REV","REW","REX","REZ","RHO","RHY","RIA","RIB","RIC","RID","RIF","RIG","RIM","RIN","RIP","RIT","RIZ","ROB","ROC","ROD","ROE","ROK","ROM","ROO","ROT","ROW","RUA","RUB","RUC","RUD","RUE","RUG","RUM","RUN","RUR","RUS","RUT","RYA","RYE",
+    "SAB","SAC","SAD","SAE","SAG","SAI","SAL","SAM","SAN","SAP","SAR","SAT","SAU","SAV","SAW","SAX","SAY","SEA","SEC","SED","SEE","SEG","SEI","SEL","SEN","SER","SET","SEV","SEW","SEX","SEY","SHE","SHH","SHY","SIB","SIC","SIF","SIG","SIK","SIM","SIN","SIP","SIR","SIS","SIT","SIX","SKA","SKI","SKY","SLY","SMA","SNY","SOB","SOC","SOD","SOG","SOH","SOL","SOM","SON","SOP","SOS","SOT","SOU","SOV","SOW","SOX","SOY","SOZ","SPA","SPY","SRI","STY","SUB","SUD","SUE","SUI","SUK","SUM","SUN","SUP","SUQ","SUS","SWY",
+    "TAB","TAD","TAE","TAG","TAI","TAJ","TAK","TAM","TAN","TAO","TAP","TAR","TAS","TAT","TAU","TAV","TAW","TAX","TAY","TEA","TED","TEE","TEF","TEG","TEL","TEN","TES","TET","TEW","TEX","THE","THO","THY","TIC","TID","TIE","TIG","TIL","TIN","TIP","TIS","TIT","TIX","TIZ","TOD","TOE","TOG","TOM","TON","TOO","TOP","TOR","TOT","TOW","TOY","TRY","TSK","TUB","TUG","TUI","TUM","TUN","TUP","TUT","TUX","TWA","TWO","TWP","TYE","TYG",
+    "UDO","UDS","UEY","UFO","UGH","UGL","UGS","UKE","ULE","ULU","UMM","UMP","UMU","UNS","UPO","UPS","URB","URD","URE","URN","URP","USE","UTA","UTE","UTS","UTU","UVA",
+    "VAC","VAN","VAR","VAS","VAT","VAU","VAV","VAW","VAX","VEE","VEG","VET","VEX","VIA","VID","VIE","VIG","VIM","VIN","VIS","VLY","VOE","VOG","VOL","VOR","VOW","VOX","VUG","VUM",
+    "WAB","WAD","WAE","WAG","WAI","WAN","WAP","WAR","WAS","WAT","WAW","WAX","WAY","WEB","WED","WEE","WEM","WEN","WET","WEX","WEY","WHA","WHO","WHY","WIG","WIN","WIS","WIT","WIZ","WOE","WOG","WOK","WON","WOO","WOP","WOS","WOT","WOW","WOX","WRY","WUD","WUS","WUT",
+    "XAD","XAF","XAP","XED","XEE","XIS","XIU","XOR","XOW","XOY","XUB","XUD","XUE","XUI","XUK","XUL","XUM","XUN","XUP","XUS","XUT","XYL","XYS",
+    "YAD","YAE","YAG","YAH","YAK","YAM","YAN","YAP","YAR","YAW","YAY","YEA","YEH","YEN","YEP","YER","YES","YET","YEW","YEX","YEY","YID","YIN","YIP","YOB","YOD","YOK","YOM","YON","YOU","YOW","YUG","YUK","YUM","YUP","YUS","YUT","YUX",
+    "ZAD","ZAF","ZAG","ZAH","ZAI","ZAK","ZAL","ZAM","ZAN","ZAP","ZAR","ZAS","ZAT","ZAW","ZAX","ZAY","ZEA","ZED","ZEE","ZEK","ZEL","ZEM","ZEN","ZEP","ZEX","ZEY","ZHO","ZIG","ZIN","ZIP","ZIT","ZIZ","ZOA","ZOB","ZOD","ZOE","ZOG","ZOL","ZOO","ZOP","ZOR","ZOS","ZOT","ZOU","ZOW","ZUB","ZUD","ZUG","ZUK","ZUL","ZUM","ZUN","ZUP","ZUS","ZUT","ZUX","ZUZ","ZZZ"],
+
+            "bingo": [
+    "ABILITY", "ABSOLUTE", "ACADEMY", "ACCOUNT", "ACHIEVE", 
+    "ACQUIRE", "ADDRESS", "ADAMANT", "ADVANCE", "ADVISOR", 
+    "AGAINST", "AIRPORT", "ALREADY", "AMAZING", "ANOTHER", 
+    "ANYTHING", "ANXIOUS", "APPLIED", "ARRANGE", "ATTEMPT",
+    "BALANCE", "BALLOON", "BASHFUL", "BECAUSE", "BELIEVE", 
+    "BENEATH", "BETWEEN", "BICYCLE", "BLANKET", "BRAVERY", 
+    "BRIGHTLY", "BROUGHT", "BUILDER", "BURNING", "BUSINESS",
+    "CABINET", "CAPITAL", "CAPTAIN", "CAREFUL", "CEILING", 
+    "CELEBRATE", "CENTURY", "CHALLENGE", "CHAMBER", "CHANGED", 
+    "CHANNEL", "CHAPTER", "CHARITY", "CHICKEN", "CIRCUIT", 
+    "CLARITY", "COLLECT", "COMFORT", "COMPANY", "COMPLEX", 
+    "CONFIRM", "CONNECT", "CONTROL", "COUNTRY", "CURIOUS", "DANCING", "DANGERO", "DARKNES", "DARLING", "DAYTIME", 
+    "DECIDED", "DECLARE", "DEFAULT", "DEFENSE", "DELIGHT", 
+    "DELIVER", "DESERVE", "DESKTOP", "DEVELOP", "DIAMOND", 
+    "DIGITAL", "DIGNITY", "DISPLAY", "DISTANT", "DYNAMIC",
+    "EARNEST", "ECONOMY", "EDITING", "EFFECTS", "ELASTIC", 
+    "ELEMENT", "EMERALD", "EMOTION", "EMPHASI", "ENDLESS", 
+    "ENEMIES", "ENGAGED", "ENJOYED", "ENORMOU", "EVERYONE", 
+    "EVIDENT", "EXACTLY", "EXAMPLE", "EXCITED", "EXPLAIN",
+    "FACTORY", "FAILURE", "FAITHFU", "FALLING", "FANTAST", 
+    "FARMING", "FASHION", "FEATURE", "FEDERAL", "FESTIVA", 
+    "FICTION", "FINALLY", "FIREMAN", "FLOWERS", "FOCUSED", 
+    "FOREVER", "FORMULA", "FREEDOM", "FRIENDS", "FURNITU","GALLERY", "GARBAGE", "GARMENT", "GENERAL", "GENTLY", 
+    "GHOSTLY", "GLACIER", "GLORIFY", "GLOOMY", "GRADUAL", 
+    "GRANITE", "GRAPHIC", "GRATEFU", "GRAVITY", "GREATER", 
+    "GREETED", "GROCERY", "GROWING", "GUESSED", "GUITAR",
+    "HABITAT", "HALFWAY", "HAMMER", "HANDFUL", "HAPPILY", 
+    "HARBOUR", "HARDSHIP", "HARVEST", "HEALTHY", "HEARING", 
+    "HEAVILY", "HELPFUL", "HEROINE", "HISTORY", "HOLIDAY", 
+    "HONESTY", "HOPEFUL", "HORIZON", "HUNDRED", "HUNGRY",
+    "IDEALLY", "IDENTIC", "IGNORED", "ILLNESS", "IMAGINE", 
+    "IMPERIA", "IMPLANT", "IMPROVE", "IMPULSE", "INCLUDE", 
+    "INCOME", "INDEXES", "INDICAT", "INDOORS", "INDUSTR", 
+    "INFECTS", "INITIAL", "INJURED", "INQUIRY", "INSIGHT","JACKETS", "JANITOR", "JAZZIER", "JEALOUS", "JEWELRY", 
+    "JOBLESS", "JOINING", "JOURNAL", "JOURNEY", "JOYRIDE", 
+    "JUDGMENT", "JUGGLER", "JUMPING", "JUNCTION", "JUSTICE", 
+    "JUSTIFY", "JUVENIL", "KEEPING", "KENNELS", "KEYBOARD", 
+    "KICKING", "KINDNES", "KINGDOM", "KITCHEN", "KNOCKER", 
+    "KNOWING", "KNUCKLE", "LABELED", "LANTERN", "LARKING", 
+    "LASTING", "LAUGHED", "LAUNDRY", "LAWYERS", "LEADING", 
+    "LEAFLET", "LEARNED", "LEARNER", "LEATHER", "LECTURE", 
+    "LEGENDS", "LEMONAD", "LENDING", "LENGTHY", "LEOPARD", 
+    "LESSONS", "LETTERS", "LIBERTY", "LIBRARY", "LICENSE", 
+    "LIGHTER", "LIMITED", "LISTING", "LITERAL", "LOGICAL", 
+    "LOOKING", "LOYALTY", "LUGGAGE", "LULLABY", "LUNCHES","MACHINE", "MAGICAL", "MAGNETS", "MAILING", "MAINTAIN", 
+    "MAJESTY", "MAKEOVER", "MANAGES", "MANDATE", "MAPPING", 
+    "MARRIED", "MARTIAL", "MASTERY", "MAXIMUM", "MEANING", 
+    "MEASURE", "MEDICAL", "MELODY", "MENTION", "MESSAGE",
+    "NATURAL", "NEAREST", "NEGLECT", "NETWORK", "NEUTRAL", 
+    "NEWNESS", "NIBBLED", "NIGHTLY", "NOMINAL", "NOTHING", 
+    "NOTICED", "NOURISH", "NOVELTY", "NUCLEAR", "NUMERAL", 
+    "NURSERY", "NUTRIENT", "OBJECTS", "OBSERVE", "OBVIOUS", 
+    "OCCURRED", "OFFENCE", "OFFICER", "OFFICIAL", "OPENING", 
+    "OPERATE", "OPINION", "OPTIMAL", "ORGANIC", "OUTCOME", 
+    "OUTSIDE", "OVERALL", "OVERLAP", "OVERSET", "OXIDIZE","PACKAGE", "PAINTER", "PANTHER", "PARALLE", "PARKING", 
+    "PASSION", "PATIENT", "PATTERN", "PERFECT", "PERHAPS", 
+    "PHANTOM", "PHOENIX", "PICTURE", "PLANNED", "PLANTER", 
+    "PLAYERS", "PLAYING", "POLLUTE", "PREPARE", "PROBLEM",
+    "QUALITY", "QUANTUM", "QUARREL", "QUARTER", "QUARTET", 
+    "QUARTZ", "QUEERLY", "QUICKEN", "QUICKLY", "QUIETLY", 
+    "QUILTER", "QUININE", "QUINTER", "QUOTING", "RADICAL", 
+    "RAILWAY", "RAINBOW", "READING", "REALITY", "RECORDS", 
+    "REFLECT", "REGULAR", "RELAXED", "RELEASE", "RESERVE", 
+    "RESTORE", "RESULTS", "REVENUE", "REVERSE", "ROUTINE","VACANCY", "VACCINE", "VAGUELY", "VALIANT", "VALUING", 
+    "VAMPIRE", "VARIOUS", "VARYING", "VATICAN", "VEHICLE", 
+    "VENTURE", "VERDICT", "VERSION", "VIBRANT", "VICTORY", 
+    "VILLAGE", "VIOLATE", "VIOLENT", "VISIBLE", "VISITOR",
+    "WAITING", "WALKING", "WARNING", "WARRANT", "WARRIOR", 
+    "WATCHED", "WEATHER", "WEBSTER", "WEEKEND", "WELCOME", 
+    "WELFARE", "WESTERN", "WHEREAS", "WHETHER", "WHISPER", 
+    "WHISTLE", "WHOEVER", "WIDENED", "WINDOWS", "WITHOUT",
+    "WORKING", "WORKMAN", "WRAPPED", "WRITTEN", "WRONGLY",
+    "XEROTIC", "XYLIDIN", "XYLOIDIN", "XYLOLFOA", "XYLYLEN",
+    "YACHING", "YARDAGE", "YAWNING", "YEARNED", "YELLOWS", 
+    "YIELDED", "YOUNGER", "YOUTHFU", "ZEALOUS", "ZENITHS", 
+    "ZEROING", "ZIGZAGS", "ZILLION", "ZINCING", "ZODIACAL", 
+    "ZOMBIES", "ZOOLOGY", "ZOOMING", "ZYGOTES", "ZYMOSES"
+],
+
+        };
+
+        let state = { mode: '', timer: null, time: 0, correct: 0, wrong: [], target: '' };
+
+        function openDict() { document.getElementById('dict-modal').style.display = 'flex'; loadDict('2'); }
+        function loadDict(t) {
+            document.getElementById('dict-list').innerHTML = DATA[t].map(w => `<div class="dict-item">${w}</div>`).join('');
+        }
+
+        function confirmBingo() {
+            state.mode = 'bingo'; state.time = document.getElementById('b-min').value * 60;
+            document.getElementById('bingo-setup').style.display = 'none';
+            initGame('bingo');
+        }
+
+        function initGame(m) {
+            state.mode = m; state.correct = 0; state.wrong = [];
+            if(m !== 'bingo') state.time = 0;
+            
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById('game-view').classList.add('active');
+            document.getElementById('stack').innerHTML = '';
+            document.getElementById('reveal-area').innerText = '';
+            
+            if(m === 'bingo') { document.getElementById('bingo-hint').style.display = 'block'; newBingo(); }
+            else { document.getElementById('bingo-hint').style.display = 'none'; }
+
+            clearInterval(state.timer);
+            state.timer = setInterval(() => {
+                if(state.mode === 'bingo') { state.time--; if(state.time <= 0) finishGame(); }
+                else state.time++;
+                let m = Math.floor(Math.abs(state.time)/60), s = Math.abs(state.time)%60;
+                document.getElementById('timer-display').innerText = `${m}:${s.toString().padStart(2,'0')}`;
+            }, 1000);
+            document.getElementById('user-input').focus();
+            const skipBtn = document.getElementById('skip-btn');
+    if (m === 'bingo') {
+        skipBtn.style.display = 'block'; // ถ้าเล่น Bingo ให้โชว์ปุ่ม
+    } else {
+        skipBtn.style.display = 'none';  // ถ้าเล่น 2 หรือ 3 letters ให้ซ่อนปุ่ม
+    }
+        }
+
+        function handleSkip() {
+             if (state.mode !== 'bingo') return;
+            const rev = document.getElementById('reveal-area');
+            if(state.mode === 'bingo') {
+                rev.innerText = `เฉลย: ${state.target}`;
+                setTimeout(() => { rev.innerText = ''; newBingo(); }, 1500);
+            } else {
+                const type = state.mode === '2-letter' ? '2' : '3';
+                const word = DATA[type][Math.floor(Math.random()*DATA[type].length)];
+                rev.innerText = `คำเฉลยสุ่ม: ${word}`;
+                setTimeout(() => { rev.innerText = ''; }, 2000);
+            }
+        }
+
+        document.getElementById('user-input').addEventListener('input', (e) => {
+            let v = e.target.value.toUpperCase().trim();
+            if(state.mode === '2-letter' && v.length === 2) check(v, '2');
+            else if(state.mode === '3-letter' && v.length === 3) check(v, '3');
+            else if(state.mode === 'bingo' && v === state.target) { state.correct++; newBingo(); e.target.value = ''; }
+        });
+
+        function check(v, t) {
+            let ok = DATA[t].includes(v);
+            if(ok) state.correct++; else state.wrong.push(v);
+            let tag = document.createElement('div');
+            tag.style = `background:${ok?'var(--success)':'var(--danger)'}; color:white; padding:5px 10px; border-radius:8px; font-weight:bold;`;
+            tag.innerText = v;
+            document.getElementById('stack').prepend(tag);
+            document.getElementById('user-input').value = '';
+        }
+
+        function newBingo() {
+            state.target = DATA.bingo[Math.floor(Math.random()*DATA.bingo.length)];
+            document.getElementById('bingo-hint').innerText = state.target.split('').sort(()=>Math.random()-0.5).join('');
+        }function finishGame() {
+            clearInterval(state.timer);
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById('summary').classList.add('active');
+            
+            const score = state.correct; const sec = Math.abs(state.time);
+            let msg = (score === 0 && sec <= 5) ? "จะกดเล่นเพื่อ... 🙄" : 
+                      (state.mode === 'bingo') ? (score > 50 ? "เปลี่ยนแอพเล่นเถอะ :]" : score >= 16 ? "เก่งแล้ว. goodboy" : "พยายามต่อไปอย่าย่อท้อ") :
+                      (score > 110 ? "คตเจ๋ง!!" : score >= 65 ? "เก่งมาก good boy!" : score < 45 ? "พยายามต่อไปนะ badboy!" : "ฝึกขึ้นอีกใกล้เเล้ว");
+
+            document.getElementById('assess-msg').innerText = msg;
+            document.getElementById('res-correct').innerText = score;
+            document.getElementById('res-time').innerText = document.getElementById('timer-display').innerText;
+            document.getElementById('res-wrong').innerText = state.wrong.join(', ') || 'ไม่มี';
+        }
+    </script>
+</body>
+</html>
